@@ -302,9 +302,10 @@ function leftoverName(fragment, quantity, price) {
 // ---- products ----------------------------------------------------------------------------
 
 // Latin words stay whole (with a crude stem, so Lactobacillus ≈ Lactobacilli); Chinese goes by character.
+// A word with a digit is a code and is never cut: 「CMP0404010」 as 「cmp040」 would match every CMP040….
 function words(text) {
   const lower = String(text || "").normalize("NFKC").toLowerCase();
-  return [...new Set([...(lower.match(/[a-z][a-z0-9]+|\d+[a-z]*/g) || []).map((word) => (word.length > 6 ? word.slice(0, 6) : word)), ...(lower.match(/[一-鿿]/gu) || [])])]
+  return [...new Set([...(lower.match(/[a-z][a-z0-9]+|\d+[a-z]*/g) || []).map((word) => (word.length > 6 && !/\d/.test(word) ? word.slice(0, 6) : word)), ...(lower.match(/[一-鿿]/gu) || [])])]
     .filter((word) => !["difco", "bd", "bbl", "oxoid", "cmp", "the", "and", "with"].includes(word));
 }
 
@@ -342,6 +343,10 @@ export function productCandidates(query, reference, customerNo = "", limit = 5) 
       if (!hits || hits / queryWords.length < 0.5) continue;
       score += (hits / queryWords.length) * 40;
     }
+    // A typed code beats everything, whatever this customer bought before.
+    const codeKey = comparisonKey(product.code);
+    if (codeKey === key) score += 1000;
+    else if (key.length >= 4 && /\d/.test(key) && codeKey.includes(key)) score += 200;
     if (bought.has(product.code)) score += 35;
     // Among equals, what the company actually sells often is the better first guess.
     score += Math.min(15, Math.log2((sold.get(product.code) || 0) + 1) * 3);
